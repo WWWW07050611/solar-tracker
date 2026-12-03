@@ -109,6 +109,27 @@ class SolarDataAPI {
     return { value, unit: resultObj.Unit || '', dataType: resultObj.DataType };
   }
 
+  // ---------- 灯光值归一化：1/true/"1" → true，0/false/"0"/"" → false，无法识别 → null ----------
+  static parseLampValue(v) {
+    if (v === null || v === undefined) return null;
+    if (typeof v === 'boolean') return v;
+    const n = Number(v);
+    if (!Number.isNaN(n)) return n !== 0;
+    const s = String(v).trim().toLowerCase();
+    if (s === 'true' || s === 'on' || s === '1') return true;
+    if (s === 'false' || s === 'off' || s === '0' || s === '') return false;
+    return null;
+  }
+
+  // ---------- 鉴权失败时清空本地 token，触发下次重新登录 ----------
+  _resetTokenIfAuthFail(json) {
+    const msg = String((json && json.Msg) || '');
+    if (/token|登录|授权|未登录|登录已过期|401/i.test(msg)) {
+      this.token = null;
+      this._loginPromise = null;
+    }
+  }
+
   // ---------- 读取单个传感器 ----------
   // key: angleX / angleY / light / lamp
   async getSensorData(key) {
@@ -128,6 +149,7 @@ class SolarDataAPI {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       console.log(`[NLE] 传感器 ${tag} 返回：`, json);
+      this._resetTokenIfAuthFail(json);
 
       if (json.Status === 0 && json.ResultObj) {
         return { Status: 0, ResultObj: json.ResultObj, ...SolarDataAPI.parseResultObj(json.ResultObj) };
@@ -171,6 +193,7 @@ class SolarDataAPI {
       );
       const json = await res.json();
       console.log(`[NLE] 指令 ${tag} 返回：`, json);
+      this._resetTokenIfAuthFail(json);
       if (json.Status === 0) return { success: true, data: json.ResultObj };
       return { success: false, Msg: json.Msg || `命令失败，状态码 ${json.StatusCode}` };
     } catch (err) {

@@ -149,6 +149,7 @@ function updateRing(id, percent, color) {
 /* ========== 云平台真实数据（光照 / 灯光，失败显示 --，无模拟兜底） ========== */
 const api = window.solarAPI;
 let cloudLamp = null; // true 开启 / false 关闭 / null 未知
+let lampLockUntil = 0; // 下发后本地态锁定截止时间戳，避免旧传感器值回刷
 
 const lampBtn = document.getElementById('dashLampBtn');
 
@@ -199,9 +200,12 @@ async function refreshRealData() {
 
     // 2. 灯光状态
     if (data.lamp && data.lamp.Status === 0 && data.lamp.value !== null && data.lamp.value !== undefined) {
-        cloudLamp = !!data.lamp.value;
+      // 下发后 10 秒内保留本地乐观态，等设备把最新灯态上报上来，防止被旧值回刷
+      if (Date.now() >= lampLockUntil) {
+        cloudLamp = SolarDataAPI.parseLampValue(data.lamp.value);
+      }
     } else {
-        cloudLamp = null;
+      cloudLamp = null;
     }
     renderLampUI();
 }
@@ -216,6 +220,7 @@ lampBtn.addEventListener('click', async () => {
     const res = await api.controlDevice('lamp', nextState ? 1 : 0);
     if (res.success) {
         cloudLamp = nextState;
+        lampLockUntil = Date.now() + 10000;
         if (window.PV) PV.toast('green', '灯光控制成功', nextState ? '补光灯已开启' : '补光灯已关闭');
     } else {
         if (window.PV) PV.toast('red', '灯光控制失败', res.Msg || '请检查设备连接');
@@ -229,7 +234,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setInterval(refreshMockData, 2000);
 
     refreshRealData();
-    setInterval(refreshRealData, 5000);
+    setInterval(refreshRealData, 1000);
 });
 </script>
 

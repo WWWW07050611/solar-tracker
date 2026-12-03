@@ -55,6 +55,18 @@
         <div class="guest-notice" id="guestNotice" style="display:none;">
           游客账号无控制权限，登录管理员 root 后可调节舵机角度。
         </div>
+
+        <div class="servo-cards">
+          <div class="servo-card">
+            <span class="servo-card-label">方位角（水平 Y）</span>
+            <span class="servo-card-value"><b id="cloudAz">--</b><i>°</i></span>
+          </div>
+          <div class="servo-card">
+            <span class="servo-card-label">俯仰角（垂直 X）</span>
+            <span class="servo-card-value"><b id="cloudEl">--</b><i>°</i></span>
+          </div>
+        </div>
+
         <div class="ctrl-item">
           <div class="ctrl-head"><span>方位角（水平 Y 轴）</span><b id="azReadout">0°</b></div>
           <input type="range" id="azSlider" min="-90" max="90" step="1" value="0">

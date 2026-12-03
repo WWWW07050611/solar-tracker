@@ -431,6 +431,19 @@ a { text-decoration: none; color: inherit; }
 .ctrl-item .ctrl-head b { color: var(--text); font-variant-numeric: tabular-nums; }
 .ctrl-item input[type="range"] { width: 100%; accent-color: var(--primary); }
 
+/* 3D 页舵机角度云端数值卡片 */
+.servo-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 18px; }
+.servo-card {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.servo-card-label { font-size: 12px; color: var(--text-2); }
+.servo-card-value { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.servo-card-value i { font-style: normal; font-size: 13px; color: var(--text-3); margin-left: 3px; }
+
 .guest-notice { background: var(--amber-soft); color: var(--amber); border-radius: 10px; padding: 14px; font-size: 13px; border: 1px solid rgba(251,191,36,0.25); }
 
 /* ---------- 电厂全景 3D 满屏页 ---------- */

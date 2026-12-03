@@ -210,7 +210,10 @@ const PV = (() => {
       if (data.light && data.light.value !== null && data.light.value !== undefined) d.light = Number(data.light.value);
       if (data.angleX && data.angleX.value !== null && data.angleX.value !== undefined) d.angleX = Number(data.angleX.value);
       if (data.angleY && data.angleY.value !== null && data.angleY.value !== undefined) d.angleY = Number(data.angleY.value);
-      if (data.lamp && data.lamp.value !== null && data.lamp.value !== undefined) d.lamp = !!data.lamp.value;
+      if (data.lamp && data.lamp.value !== null && data.lamp.value !== undefined) {
+        const lv = SolarDataAPI.parseLampValue(data.lamp.value);
+        if (lv !== null) d.lamp = lv;
+      }
       cloudConnected = true;
     } catch (e) { /* 保留上一次数值 */ }
   }
@@ -234,7 +237,7 @@ const PV = (() => {
     tick();
     refreshCloud();
     setInterval(tick, REFRESH_MS);
-    setInterval(refreshCloud, 3000);
+    setInterval(refreshCloud, 1000);
   }
 
   // ---------- 数据卡片自动渲染 ----------

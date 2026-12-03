@@ -95,11 +95,18 @@
     const elSlider = document.getElementById('elSlider');   // 俯仰角 垂直 X 轴
     const azReadout = document.getElementById('azReadout');
     const elReadout = document.getElementById('elReadout');
+    const cloudAzEl = document.getElementById('cloudAz');
+    const cloudElEl = document.getElementById('cloudEl');
     const lampStateEl = document.getElementById('lampState');
     const lampToggle = document.getElementById('lampToggle');
 
     const isAdmin = PV.isAdmin();
     let cloudLamp = null; // true 开启 / false 关闭 / null 未知
+    // 下发后本地态锁定截止时间戳，等待设备上报同步，避免被旧传感器值回刷
+    let lampLockUntil = 0;
+    let azLockUntil = 0;
+    let elLockUntil = 0;
+    const LOCK_MS = 10000;
 
     function applyServo() {
         const az = Number(azSlider.value);
@@ -124,7 +131,7 @@
         lampToggle.disabled = !isAdmin;
     }
 
-    // 从云端拉取角度与灯光状态，回显到滑块 / 模型 / 按钮
+    // 从云端拉取角度与灯光状态，回显到卡片 / 滑块 / 模型 / 按钮
     async function syncFromCloud() {
         let data;
         try {
@@ -134,14 +141,31 @@
         }
         if (!data) return;
 
-        if (data.angleY && data.angleY.Status === 0 && data.angleY.value !== null && document.activeElement !== azSlider) {
-            azSlider.value = Number(data.angleY.value);
+        const now = Date.now();
+
+        // 方位角 Y：云端数值卡片始终显示上报值；锁定期间/拖动中不回写滑块
+        if (data.angleY && data.angleY.Status === 0 && data.angleY.value !== null && data.angleY.value !== undefined) {
+            const v = Number(data.angleY.value);
+            if (!Number.isNaN(v)) {
+                cloudAzEl.textContent = Math.round(v);
+                if (now >= azLockUntil && document.activeElement !== azSlider) azSlider.value = v;
+            }
         }
-        if (data.angleX && data.angleX.Status === 0 && data.angleX.value !== null && document.activeElement !== elSlider) {
-            elSlider.value = Number(data.angleX.value);
+        // 俯仰角 X
+        if (data.angleX && data.angleX.Status === 0 && data.angleX.value !== null && data.angleX.value !== undefined) {
+            const v = Number(data.angleX.value);
+            if (!Number.isNaN(v)) {
+                cloudElEl.textContent = Math.round(v);
+                if (now >= elLockUntil && document.activeElement !== elSlider) elSlider.value = v;
+            }
         }
-        if (data.lamp && data.lamp.Status === 0 && data.lamp.value !== null) {
-            cloudLamp = !!data.lamp.value;
+        // 灯光：锁定期间保留本地乐观态，其余情况以云端上报为准
+        if (data.lamp && data.lamp.Status === 0 && data.lamp.value !== null && data.lamp.value !== undefined) {
+            if (now >= lampLockUntil) {
+                cloudLamp = SolarDataAPI.parseLampValue(data.lamp.value);
+            }
+        } else {
+            cloudLamp = null;
         }
         applyServo();
         renderLamp();
@@ -152,24 +176,30 @@
     elSlider.addEventListener('input', applyServo);
 
     azSlider.addEventListener('change', async () => {
-        const res = await api.controlDevice('angleY', azSlider.value);
+        if (!isAdmin) return;
+        const val = azSlider.value;
+        const res = await api.controlDevice('angleY', val);
         if (res.success) {
-            PV.addLog('green', `管理员调节方位角至 ${azSlider.value}°。`);
+            azLockUntil = Date.now() + LOCK_MS;
+            PV.addLog('green', `管理员调节方位角至 ${val}°。`);
         } else {
             PV.toast('red', '方位角下发失败', res.Msg || '请检查设备连接');
         }
     });
 
     elSlider.addEventListener('change', async () => {
-        const res = await api.controlDevice('angleX', elSlider.value);
+        if (!isAdmin) return;
+        const val = elSlider.value;
+        const res = await api.controlDevice('angleX', val);
         if (res.success) {
-            PV.addLog('green', `管理员调节俯仰角至 ${elSlider.value}°。`);
+            elLockUntil = Date.now() + LOCK_MS;
+            PV.addLog('green', `管理员调节俯仰角至 ${val}°。`);
         } else {
             PV.toast('red', '俯仰角下发失败', res.Msg || '请检查设备连接');
         }
     });
 
-    // 灯光远程开关
+    // 灯光远程开关（与仪表盘逻辑一致）
     lampToggle.addEventListener('click', async () => {
         if (cloudLamp === null || lampToggle.disabled) return;
         const nextState = !cloudLamp;
@@ -179,9 +209,11 @@
         const res = await api.controlDevice('lamp', nextState ? 1 : 0);
         if (res.success) {
             cloudLamp = nextState;
+            lampLockUntil = Date.now() + LOCK_MS;
+            PV.toast('green', '灯光控制成功', nextState ? '补光灯已开启' : '补光灯已关闭');
             PV.addLog('green', nextState ? '管理员开启补光灯。' : '管理员关闭补光灯。');
         } else {
-            PV.toast('red', '灯光下发失败', res.Msg || '请检查设备连接');
+            PV.toast('red', '灯光控制失败', res.Msg || '请检查设备连接');
         }
         renderLamp();
     });
@@ -197,7 +229,7 @@
     applyServo();
     renderLamp();
     syncFromCloud();
-    setInterval(syncFromCloud, 3000);
+    setInterval(syncFromCloud, 1000);
 
     // ---------- 自适应尺寸 ----------
     function onResize() {
