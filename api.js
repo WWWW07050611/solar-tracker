@@ -183,12 +183,17 @@ class SolarDataAPI {
     if (loginRes.Status !== 0) return { success: false, Msg: '登录失败，无法下发指令' };
 
     try {
+      // 纯数字字符串转成数值下发，避免被当成字符串类型导致设备端解析异常
+      let payload = value;
+      if (typeof payload === 'string' && payload.trim() !== '' && !Number.isNaN(Number(payload))) {
+        payload = Number(payload);
+      }
       const res = await fetch(
         `${this.apiBase}/Cmds?deviceId=${this.deviceid}&apiTag=${tag}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'AccessToken': this.token },
-          body: JSON.stringify(value)
+          body: JSON.stringify(payload)
         }
       );
       const json = await res.json();

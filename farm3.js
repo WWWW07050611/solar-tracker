@@ -1,6 +1,8 @@
 /* ============================================================
    光伏电厂全景 · 3D 场景（Three.js r128）
    - 20 × 15 共 300 块实例化光伏板，点击拾取 + 镜头跟随放大
+   - 在线板双轴平滑追光（独立细微误差），离线板固定，夜间复位
+   - 每板独立混凝土基础、金属底板与四螺栓
    - 戈壁地形：起伏地面、远山、岩石、仙人掌、风滚草
    - 六种天气：太阳 / 不规则云层 / 暴雨 / 大风 / 沙尘黄墙
    - 昼夜切换、俯瞰轨道 / 第一人称漫游
@@ -233,17 +235,52 @@
   }
 
   // ---------- 实例化部件 ----------
-  const postGeo = new THREE.CylinderGeometry(0.05, 0.06, 0.9, 10);
+  const postGeo = new THREE.CylinderGeometry(0.05, 0.06, 0.68, 10);
   const postMat = new THREE.MeshStandardMaterial({ color: 0x8CA0AF, metalness: 0.6, roughness: 0.4 });
   const postMesh = new THREE.InstancedMesh(postGeo, postMat, TOTAL);
 
+  // 独立底座：混凝土基础 + 金属底板 + 四颗锚固螺栓 + 顶部回转支承。
+  const foundationMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.62, 0.14, 0.62),
+    new THREE.MeshStandardMaterial({ color: 0x9A968D, roughness: 0.95, metalness: 0 }),
+    TOTAL
+  );
+  const flangeMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.38, 0.045, 0.38),
+    new THREE.MeshStandardMaterial({ color: 0x4B5964, metalness: 0.65, roughness: 0.38 }),
+    TOTAL
+  );
+  const boltMesh = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.025, 0.025, 0.04, 8),
+    new THREE.MeshStandardMaterial({ color: 0xC2CBD1, metalness: 0.85, roughness: 0.25 }),
+    TOTAL * 4
+  );
+  const bearingMesh = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.09, 0.08, 0.035, 16),
+    new THREE.MeshStandardMaterial({ color: 0x566976, metalness: 0.7, roughness: 0.35 }),
+    TOTAL
+  );
+
+  // 随板面同步转动的背板托盘，面积加大并压在板背下方，遮住轴套与柱顶。
+  const trayMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.95, 0.045, 0.62),
+    new THREE.MeshStandardMaterial({ color: 0x3E4C57, metalness: 0.6, roughness: 0.42 }),
+    TOTAL
+  );
+  // 随板背转动的轴套，包住固定柱顶，避免固定支承从偏转后的板下沿露出。
+  const hubMesh = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.09, 0.075, 0.13, 12),
+    new THREE.MeshStandardMaterial({ color: 0x46555F, metalness: 0.65, roughness: 0.4 }),
+    TOTAL
+  );
+
   const frameGeo = new THREE.BoxGeometry(PANEL_W, 0.07, PANEL_D);
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x2B3A46, metalness: 0.4, roughness: 0.5 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x2B3A46, metalness: 0.4, roughness: 0.5, side: THREE.DoubleSide });
   const frameMesh = new THREE.InstancedMesh(frameGeo, frameMat, TOTAL);
 
   const cellGeo = new THREE.PlaneGeometry(PANEL_W - 0.12, PANEL_D - 0.12);
   cellGeo.rotateX(-Math.PI / 2);
-  const cellMat = new THREE.MeshStandardMaterial({ map: makeCellTexture(), roughness: 0.3, metalness: 0.2 });
+  const cellMat = new THREE.MeshStandardMaterial({ map: makeCellTexture(), roughness: 0.3, metalness: 0.2, side: THREE.DoubleSide });
   const cellMesh = new THREE.InstancedMesh(cellGeo, cellMat, TOTAL);
 
   const railGeo = new THREE.BoxGeometry(PANEL_W * 0.6, 0.06, 0.1);
@@ -255,8 +292,9 @@
   const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
   const hitMesh = new THREE.InstancedMesh(hitGeo, hitMat, TOTAL);
 
-  [postMesh, frameMesh, cellMesh, railMesh, hitMesh].forEach(m => {
-    m.castShadow = true;
+  [foundationMesh, flangeMesh, boltMesh, bearingMesh, postMesh, trayMesh, hubMesh, frameMesh, cellMesh, railMesh, hitMesh].forEach(m => {
+    m.castShadow = m !== hitMesh;
+    m.receiveShadow = m !== hitMesh;
     scene.add(m);
   });
 
@@ -265,7 +303,15 @@
   const m4 = new THREE.Matrix4();
   const qPanel = new THREE.Quaternion().setFromEuler(new THREE.Euler(ELEVATION, 0, 0));
   const qIdentity = new THREE.Quaternion();
+  const qYaw = new THREE.Quaternion();
+  const qPitch = new THREE.Quaternion();
+  const qTrack = new THREE.Quaternion();
+  const X_AXIS = new THREE.Vector3(1, 0, 0);
+  const Y_AXIS = new THREE.Vector3(0, 1, 0);
   const vPos = new THREE.Vector3();
+  const vTray = new THREE.Vector3();
+  const vHub = new THREE.Vector3();
+  const vRail = new THREE.Vector3();
   const vScale = new THREE.Vector3(1, 1, 1);
 
   for (let i = 0; i < TOTAL; i++) {
@@ -275,26 +321,114 @@
     const z = (row - (ROWS - 1) / 2) * SPACING_Z;
     const yBase = terrainHeight(x, z);
 
-    vPos.set(x, yBase + 0.45, z);
+    vPos.set(x, yBase + 0.07, z);
+    m4.compose(vPos, qIdentity, vScale);
+    foundationMesh.setMatrixAt(i, m4);
+    vPos.set(x, yBase + 0.1675, z);
+    m4.compose(vPos, qIdentity, vScale);
+    flangeMesh.setMatrixAt(i, m4);
+    vPos.set(x, yBase + 0.53, z);
     m4.compose(vPos, qIdentity, vScale);
     postMesh.setMatrixAt(i, m4);
+    vPos.set(x, yBase + 0.88, z);
+    m4.compose(vPos, qIdentity, vScale);
+    bearingMesh.setMatrixAt(i, m4);
+
+    const boltOffsets = [[-0.125, -0.125], [-0.125, 0.125], [0.125, -0.125], [0.125, 0.125]];
+    boltOffsets.forEach((offset, b) => {
+      vPos.set(x + offset[0], yBase + 0.21, z + offset[1]);
+      m4.compose(vPos, qIdentity, vScale);
+      boltMesh.setMatrixAt(i * 4 + b, m4);
+    });
 
     vPos.set(x, yBase + 0.98, z);
     m4.compose(vPos, qPanel, vScale);
     frameMesh.setMatrixAt(i, m4);
     cellMesh.setMatrixAt(i, m4);
-    railMesh.setMatrixAt(i, m4);
     hitMesh.setMatrixAt(i, m4);
+    vRail.set(0, -0.055, 0).applyQuaternion(qPanel).add(vPos);
+    m4.compose(vRail, qPanel, vScale);
+    railMesh.setMatrixAt(i, m4);
+    vTray.set(0, -0.06, 0).applyQuaternion(qPanel).add(vPos);
+    m4.compose(vTray, qPanel, vScale);
+    trayMesh.setMatrixAt(i, m4);
+    vHub.set(0, -0.135, 0).applyQuaternion(qPanel).add(vPos);
+    m4.compose(vHub, qPanel, vScale);
+    hubMesh.setMatrixAt(i, m4);
 
     panels.push({
       id: `PV-${String(i + 1).padStart(4, '0')}`,
       row, col, x, z, yBase,
       online: Math.random() > 0.05,
       factor: 0.9 + Math.random() * 0.2,
+      // 每块板的机械零位误差、轻微周期扰动和响应速度均不同。
+      trackYaw: 0,
+      trackPitch: ELEVATION,
+      yawError: THREE.MathUtils.degToRad(rand(-1.8, 1.8)),
+      pitchError: THREE.MathUtils.degToRad(rand(-1.4, 1.4)),
+      trackPhase: rand(0, Math.PI * 2),
+      trackResponse: rand(0.75, 1.35),
       light: 0, temp: 0, humidity: 0, windSpeed: 0,
       voltage: 0, current: 0, power: 0, panelTemp: 0,
       history: [], alert: 'ok'
     });
+  }
+
+  [foundationMesh, flangeMesh, boltMesh, bearingMesh, postMesh, trayMesh, hubMesh, frameMesh, cellMesh, railMesh, hitMesh]
+    .forEach(m => { m.instanceMatrix.needsUpdate = true; });
+
+  // ---------- 双轴追光（离线板不进入更新，始终保持初始固定角） ----------
+  function updateTracking(now, dt) {
+    panels.forEach((p, i) => {
+      if (!p.online) return;
+
+      let targetYaw = 0;
+      let targetPitch = ELEVATION; // 夜间回到统一安全停机角
+      if (!isNight) {
+        const dx = sunMesh.position.x - p.x;
+        const dy = Math.max(0.1, sunMesh.position.y - (p.yBase + 0.98));
+        const dz = sunMesh.position.z - p.z;
+        const yawJitter = Math.sin(now * 0.00035 + p.trackPhase) * THREE.MathUtils.degToRad(0.25);
+        const pitchJitter = Math.cos(now * 0.00028 + p.trackPhase) * THREE.MathUtils.degToRad(0.2);
+        targetYaw = Math.atan2(dx, dz) + p.yawError + yawJitter;
+        const horizontal = Math.hypot(dx, dz);
+        targetPitch = clamp(
+          Math.atan2(horizontal, dy) + p.pitchError + pitchJitter,
+          THREE.MathUtils.degToRad(6),
+          THREE.MathUtils.degToRad(88)
+        );
+      }
+
+      // 最短路径角度插值，避免太阳经过 ±180° 时板面突然转一整圈。
+      const yawDelta = THREE.MathUtils.euclideanModulo(targetYaw - p.trackYaw + Math.PI, Math.PI * 2) - Math.PI;
+      const blend = 1 - Math.exp(-dt * p.trackResponse * 2.0);
+      p.trackYaw += yawDelta * blend;
+      p.trackPitch += (targetPitch - p.trackPitch) * blend;
+
+      qYaw.setFromAxisAngle(Y_AXIS, p.trackYaw);
+      qPitch.setFromAxisAngle(X_AXIS, p.trackPitch);
+      qTrack.multiplyQuaternions(qYaw, qPitch);
+      vPos.set(p.x, p.yBase + 0.98, p.z);
+      m4.compose(vPos, qTrack, vScale);
+      frameMesh.setMatrixAt(i, m4);
+      cellMesh.setMatrixAt(i, m4);
+      hitMesh.setMatrixAt(i, m4); // 点击区域与运动后的板面保持一致
+      vRail.set(0, -0.055, 0).applyQuaternion(qTrack).add(vPos);
+      m4.compose(vRail, qTrack, vScale);
+      railMesh.setMatrixAt(i, m4);
+      vTray.set(0, -0.06, 0).applyQuaternion(qTrack).add(vPos);
+      m4.compose(vTray, qTrack, vScale);
+      trayMesh.setMatrixAt(i, m4);
+      vHub.set(0, -0.135, 0).applyQuaternion(qTrack).add(vPos);
+      m4.compose(vHub, qTrack, vScale);
+      hubMesh.setMatrixAt(i, m4);
+    });
+    frameMesh.instanceMatrix.needsUpdate = true;
+    cellMesh.instanceMatrix.needsUpdate = true;
+    railMesh.instanceMatrix.needsUpdate = true;
+    hitMesh.instanceMatrix.needsUpdate = true;
+    trayMesh.instanceMatrix.needsUpdate = true;
+    hubMesh.instanceMatrix.needsUpdate = true;
   }
 
   // ---------- 天气配置 ----------
@@ -340,6 +474,21 @@
   sunHalo.scale.set(10, 10, 1);
   sunHalo.position.copy(sunMesh.position);
   scene.add(sunHalo);
+
+  // 白天太阳沿缓慢弧线运行，板面根据同一太阳位置实时追光；夜间停留在当前位置。
+  let sunPhase = Math.atan2(sunMesh.position.z, sunMesh.position.x);
+  function updateSunPath(dt) {
+    if (!isNight) {
+      sunPhase += dt * 0.025;
+      sunMesh.position.set(
+        Math.cos(sunPhase) * 42,
+        26 + Math.sin(sunPhase * 0.7) * 10,
+        Math.sin(sunPhase) * 34
+      );
+    }
+    sunHalo.position.copy(sunMesh.position);
+    sun.position.copy(sunMesh.position);
+  }
 
   // ---------- 不规则云层（团块球体组合） ----------
   const clouds = new THREE.Group();
@@ -618,7 +767,7 @@
   function renderPopup(p) {
     document.getElementById('panelTitle').textContent = p.id;
     const statusEl = document.getElementById('panelStatus');
-    statusEl.textContent = p.online ? '在线' : '离线';
+    statusEl.textContent = p.online ? (isNight ? '在线 · 夜间复位' : '在线 · 自动追光') : '离线 · 固定角度';
     statusEl.className = 'tag ' + (p.online ? 'green' : 'gray');
 
     document.getElementById('pVoltage').textContent = p.online ? p.voltage.toFixed(1) + ' V' : '--';
@@ -632,7 +781,7 @@
     if (!p.online) {
       alertBox.hidden = false;
       alertBox.className = 'panel-alert yellow';
-      alertBox.textContent = '该面板离线，暂停数据采集。';
+      alertBox.textContent = '该面板离线，保持固定角度并暂停数据采集。';
     } else if (p.alert === 'red') {
       alertBox.hidden = false;
       alertBox.className = 'panel-alert red';
@@ -839,6 +988,7 @@
 
   // ---------- 渲染循环（后台暂停） ----------
   let running = true;
+  let lastFrameTime = performance.now();
   document.addEventListener('visibilitychange', () => {
     running = !document.hidden;
     if (running) animate();
@@ -847,6 +997,12 @@
   function animate() {
     if (!running) return;
     requestAnimationFrame(animate);
+
+    const now = performance.now();
+    const dt = Math.min(0.05, Math.max(0, (now - lastFrameTime) / 1000));
+    lastFrameTime = now;
+    updateSunPath(dt);
+    updateTracking(now, dt);
 
     // 镜头飞行动画
     if (fly) {
@@ -912,6 +1068,7 @@
   }
 
   // ---------- 启动 ----------
+  updateSunPath(0);
   applyWeather();
   tickData();
   setInterval(tickData, PV.REFRESH_MS);

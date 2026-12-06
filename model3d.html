@@ -58,22 +58,22 @@
 
         <div class="servo-cards">
           <div class="servo-card">
-            <span class="servo-card-label">方位角（水平 Y）</span>
+            <span class="servo-card-label">Y 轴角度</span>
             <span class="servo-card-value"><b id="cloudAz">--</b><i>°</i></span>
           </div>
           <div class="servo-card">
-            <span class="servo-card-label">俯仰角（垂直 X）</span>
+            <span class="servo-card-label">X 轴角度</span>
             <span class="servo-card-value"><b id="cloudEl">--</b><i>°</i></span>
           </div>
         </div>
 
         <div class="ctrl-item">
-          <div class="ctrl-head"><span>方位角（水平 Y 轴）</span><b id="azReadout">0°</b></div>
-          <input type="range" id="azSlider" min="-90" max="90" step="1" value="0">
+          <div class="ctrl-head"><span>Y 轴滑块</span><b id="azReadout">0°</b></div>
+          <input type="range" id="azSlider" min="0" max="180" step="1" value="0">
         </div>
         <div class="ctrl-item">
-          <div class="ctrl-head"><span>俯仰角（垂直 X 轴）</span><b id="elReadout">30°</b></div>
-          <input type="range" id="elSlider" min="0" max="90" step="1" value="30">
+          <div class="ctrl-head"><span>X 轴滑块</span><b id="elReadout">0°</b></div>
+          <input type="range" id="elSlider" min="0" max="180" step="1" value="0">
         </div>
       </section>
 
@@ -97,6 +97,7 @@
 
   <script src="https://fastly.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
   <script src="https://fastly.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-  <script src="model3d.js"></script>
+  <script src="https://fastly.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="model3d.js?v=41"></script>
 </body>
 </html>

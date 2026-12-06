@@ -46,30 +46,56 @@
     ground.receiveShadow = true;
     scene.add(ground);
 
-    // ========== 加载 base_unit.glb ==========
-    let pvPanel = null;
-    let pvBase = null;
-    const loader = new THREE.GLTFLoader();
-    loader.load('./base_unit.glb', (gltf) => {
-        const model = gltf.scene;
-        model.traverse(obj => {
-            if (obj.isMesh) {
-                obj.castShadow = true;
-                obj.receiveShadow = true;
-            }
-        });
-        scene.add(model);
-        // 注意：Blender 内部物体名称必须为 panel 和 base
-        pvPanel = model.getObjectByName("panel");
-        pvBase = model.getObjectByName("base");
-        applyServo();
-    }, undefined, (err) => {
-        console.error("GLB加载错误", err);
-    });
+    // ========== 加载 base_unit.glb（加载器缺失/失败时不阻断右侧控制与云平台联动） ==========
+    // 机械层级：lft1(X滑块) -> duoji -> lft2(Y滑块) -> tynb；文字刚性挂在 duoji 下。
+    // X：duoji 旋转并带动 tynb，保持原始相对位姿；Y：仅 tynb 绕固定枢轴旋转，duoji 不动。
+    let pvBase = null;       // lft1：X 轴，旋转 duoji 总成
+    let pvServo = null;      // lft2：Y 轴，只旋转 tynb
+    let pvBody = null;       // duoji 上舵机本体
+    if (THREE.GLTFLoader) {
+        try {
+            const loader = new THREE.GLTFLoader();
+            loader.load('./base_unit.glb?v=32', (gltf) => {
+                const model = gltf.scene;
+                model.traverse(obj => {
+                    if (obj.isMesh) {
+                        obj.castShadow = true;
+                        obj.receiveShadow = true;
+                        obj.frustumCulled = false;
+                    }
+                });
+                scene.add(model);
+                model.updateMatrixWorld(true);
+                // 自动缩放并居中贴地：模型原始尺寸约 0.15，统一放大到舞台可视尺寸
+                const box = new THREE.Box3().setFromObject(model);
+                const size = box.getSize(new THREE.Vector3());
+                const center = box.getCenter(new THREE.Vector3());
+                const maxDim = Math.max(size.x, size.y, size.z) || 1;
+                const fitScale = 1.35 / maxDim;
+                model.scale.setScalar(fitScale);
+                model.position.x -= center.x * fitScale;
+                model.position.z -= center.z * fitScale;
+                model.position.y -= box.min.y * fitScale;
+                // 缩放与居中写入后刷新世界矩阵。
+                model.updateMatrixWorld(true);
+                pvBase = model.getObjectByName("lft1") || model.getObjectByName("base");
+                pvServo = model.getObjectByName("lft2");
+                pvBody = model.getObjectByName("duoji");
+                window.__pv = { model, pvBase, pvServo, pvBody };
+                applyServo();
+            }, undefined, (err) => {
+                console.error("GLB加载错误", err);
+            });
+        } catch (err) {
+            console.error("GLTFLoader 初始化失败", err);
+        }
+    } else {
+        console.warn("THREE.GLTFLoader 未加载，跳过 3D 模型渲染");
+    }
 
     // ---------- 轨道控制器 ----------
     const controls = new THREE.OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 0.9, 0);
+    controls.target.set(0, 0.65, 0);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.enablePan = false;
@@ -86,7 +112,7 @@
     document.querySelectorAll('[data-view]').forEach(btn => {
         btn.addEventListener('click', () => {
             camera.position.set(...VIEWS[btn.dataset.view]);
-            controls.target.set(0, 0.9, 0);
+            controls.target.set(0, 0.65, 0);
         });
     });
 
@@ -107,14 +133,24 @@
     let azLockUntil = 0;
     let elLockUntil = 0;
     const LOCK_MS = 10000;
+    // 拖动中标记：仅拖动过程中阻止云端回显，松手后即与云端卡片对齐
+    let azDragging = false;
+    let elDragging = false;
 
-    function applyServo() {
-        const az = Number(azSlider.value);
-        const el = Number(elSlider.value);
-        if (pvBase) pvBase.rotation.y = THREE.MathUtils.degToRad(az);
-        if (pvPanel) pvPanel.rotation.x = THREE.MathUtils.degToRad(el);
-        azReadout.textContent = az + '°';
-        elReadout.textContent = el + '°';
+    function applyServo(changedAxis = 'both') {
+        const yDeg = Number(azSlider.value);
+        const xDeg = Number(elSlider.value);
+
+        // 状态一：操作 X 轴。保持新0°旧270°、新180°旧90°不变，角度增加改为反方向。
+        if ((changedAxis === 'x' || changedAxis === 'both') && pvBase) {
+            pvBase.rotation.y = THREE.MathUtils.degToRad(270 + xDeg);
+        }
+        // 状态二：操作 Y 轴。旧41°（参考图1）设为新0°；角度增加向后，与旧方向相反。
+        if ((changedAxis === 'y' || changedAxis === 'both') && pvServo) {
+            pvServo.rotation.x = THREE.MathUtils.degToRad(41 - yDeg);
+        }
+        azReadout.textContent = yDeg + '°';
+        elReadout.textContent = xDeg + '°';
     }
 
     function renderLamp() {
@@ -142,21 +178,26 @@
         if (!data) return;
 
         const now = Date.now();
+        const clampNum = (v, min, max) => Math.min(max, Math.max(min, v));
 
-        // 方位角 Y：云端数值卡片始终显示上报值；锁定期间/拖动中不回写滑块
+        // Y 轴：云端数值卡片始终显示上报值；锁定期间/拖动中不回写滑块
         if (data.angleY && data.angleY.Status === 0 && data.angleY.value !== null && data.angleY.value !== undefined) {
             const v = Number(data.angleY.value);
             if (!Number.isNaN(v)) {
                 cloudAzEl.textContent = Math.round(v);
-                if (now >= azLockUntil && document.activeElement !== azSlider) azSlider.value = v;
+                if (now >= azLockUntil && !azDragging) {
+                    azSlider.value = clampNum(Math.round(v), Number(azSlider.min), Number(azSlider.max));
+                }
             }
         }
-        // 俯仰角 X
+        // X 轴
         if (data.angleX && data.angleX.Status === 0 && data.angleX.value !== null && data.angleX.value !== undefined) {
             const v = Number(data.angleX.value);
             if (!Number.isNaN(v)) {
                 cloudElEl.textContent = Math.round(v);
-                if (now >= elLockUntil && document.activeElement !== elSlider) elSlider.value = v;
+                if (now >= elLockUntil && !elDragging) {
+                    elSlider.value = clampNum(Math.round(v), Number(elSlider.min), Number(elSlider.max));
+                }
             }
         }
         // 灯光：锁定期间保留本地乐观态，其余情况以云端上报为准
@@ -172,30 +213,33 @@
     }
 
     // 拖动滑块：仅更新视角，松手后再下发云端指令
-    azSlider.addEventListener('input', applyServo);
-    elSlider.addEventListener('input', applyServo);
+    azSlider.addEventListener('pointerdown', () => { azDragging = true; });
+    elSlider.addEventListener('pointerdown', () => { elDragging = true; });
+    window.addEventListener('pointerup', () => { azDragging = false; elDragging = false; });
+    azSlider.addEventListener('input', () => applyServo('y'));
+    elSlider.addEventListener('input', () => applyServo('x'));
 
     azSlider.addEventListener('change', async () => {
         if (!isAdmin) return;
-        const val = azSlider.value;
+        const val = Number(azSlider.value);
         const res = await api.controlDevice('angleY', val);
         if (res.success) {
             azLockUntil = Date.now() + LOCK_MS;
-            PV.addLog('green', `管理员调节方位角至 ${val}°。`);
+            PV.addLog('green', `管理员调节 Y 轴至 ${val}°。`);
         } else {
-            PV.toast('red', '方位角下发失败', res.Msg || '请检查设备连接');
+            PV.toast('red', 'Y 轴下发失败', res.Msg || '请检查设备连接');
         }
     });
 
     elSlider.addEventListener('change', async () => {
         if (!isAdmin) return;
-        const val = elSlider.value;
+        const val = Number(elSlider.value);
         const res = await api.controlDevice('angleX', val);
         if (res.success) {
             elLockUntil = Date.now() + LOCK_MS;
-            PV.addLog('green', `管理员调节俯仰角至 ${val}°。`);
+            PV.addLog('green', `管理员调节 X 轴至 ${val}°。`);
         } else {
-            PV.toast('red', '俯仰角下发失败', res.Msg || '请检查设备连接');
+            PV.toast('red', 'X 轴下发失败', res.Msg || '请检查设备连接');
         }
     });
 
