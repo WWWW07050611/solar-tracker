@@ -24,21 +24,21 @@ const PV = (() => {
   // ---------- 状态 ----------
   const state = {
     role: localStorage.getItem('pv_role') || null, // 'admin' | 'guest'
-    online: true,
+    online: false,
     data: {
-      light: 180,        // 光照强度 W/m²
-      temp: 10.0,        // 环境温度 ℃
-      humidity: 55,      // 环境湿度 %
-      windSpeed: 1.5,    // 风速 m/s
-      windDir: 135,      // 风向 °
-      voltage: 4.5,      // 光伏电压 V
-      current: 0.6,      // 光伏电流 A
-      power: 2.7,        // 实时功率 W
-      energy: 12.86,     // 累计发电量 kWh
-      panelTemp: 15.0,   // 板体温度 ℃
-      angleX: 30,        // 俯仰角（X 轴）°
-      angleY: 0,         // 方位角（Y 轴）°
-      lamp: false        // 灯光开关
+      light: null,       // 光照强度 W/m²
+      temp: null,        // 环境温度 ℃
+      humidity: null,    // 环境湿度 %
+      windSpeed: null,   // 风速 m/s
+      windDir: null,     // 风向 °
+      voltage: null,     // 光伏电压 V
+      current: null,     // 光伏电流 A
+      power: null,       // 实时功率 W
+      energy: null,      // 累计发电量 kWh
+      panelTemp: null,   // 板体温度 ℃
+      angleX: null,      // 俯仰角（X 轴）°
+      angleY: null,      // 方位角（Y 轴）°
+      lamp: null         // 灯光开关
     },
     recent: [],          // 最近采样快照（供首页图表）
     alertLevel: {},      // 各指标当前告警态 ok/yellow/red
@@ -123,6 +123,7 @@ const PV = (() => {
     Object.keys(THRESHOLDS).forEach(key => {
       const cfg = THRESHOLDS[key];
       const v = state.data[key];
+      if (v === null || v === undefined) return;
       let level = 'ok';
 
       if (cfg.invert) {
@@ -156,35 +157,23 @@ const PV = (() => {
 
   // ---------- 模拟数据生成 ----------
   function walk(current, min, max, step) {
+    if (current === null || current === undefined || Number.isNaN(current)) return rand(min, max);
     return clamp(current + rand(-step, step), min, max);
   }
 
   function nextData() {
     const d = state.data;
-    // 光照强度以云平台为准：已接入云端后不再随机游走，避免覆盖真实值
-    if (!cloudConnected) d.light = walk(d.light, 0, 300, 60);
     d.temp = walk(d.temp, 5, 15, 0.8);
     d.humidity = walk(d.humidity, 30, 75, 2.5);
     d.windSpeed = walk(d.windSpeed, 0, 3, 0.7);
-    d.windDir = (d.windDir + rand(-18, 18) + 360) % 360;
+    d.windDir = d.windDir === null ? 135 : (d.windDir + rand(-18, 18) + 360) % 360;
     d.voltage = walk(d.voltage, 3, 6, 0.6);
     d.current = walk(d.current, 0.2, 1, 0.3);
     d.power = d.voltage * d.current;
     d.panelTemp = walk(d.panelTemp, 10, 20, 1.0);
 
+    if (d.energy === null) d.energy = 0;
     d.energy += d.power / 1000 * (REFRESH_MS / 3600000);
-  }
-
-  // ---------- 在线 / 离线模拟 ----------
-  function refreshOnline() {
-    // 约 6% 概率在本次采样掉线
-    const nextOnline = Math.random() > 0.06;
-    if (nextOnline !== state.online) {
-      state.online = nextOnline;
-      addLog(nextOnline ? 'green' : 'yellow',
-        nextOnline ? '设备已重新上线，数据恢复采集。' : '设备离线，数据暂停更新。');
-    }
-    updateStatusUI();
   }
 
   function updateStatusUI() {
@@ -195,32 +184,60 @@ const PV = (() => {
     });
   }
 
-  // ---------- 云端四通道刷新（接口失败保留当前/模拟值） ----------
+  // ---------- 云端四通道刷新：四通道全部读到后才开始补充本地运行数据 ----------
   let cloudConnected = false;
   async function refreshCloud() {
-    if (!PV.API) return;
+    if (!PV.API) { setCloudOffline(); return; }
+    let data;
     try {
-      const data = await PV.API.readAll();
-      const d = state.data;
-      if (data.light && data.light.value !== null && data.light.value !== undefined) d.light = Number(data.light.value);
-      if (data.angleX && data.angleX.value !== null && data.angleX.value !== undefined) d.angleX = Number(data.angleX.value);
-      if (data.angleY && data.angleY.value !== null && data.angleY.value !== undefined) d.angleY = Number(data.angleY.value);
-      if (data.lamp && data.lamp.value !== null && data.lamp.value !== undefined) {
-        const lv = SolarDataAPI.parseLampValue(data.lamp.value);
-        if (lv !== null) d.lamp = lv;
-      }
+      data = await PV.API.readAll();
+    } catch (e) {
+      setCloudOffline();
+      return;
+    }
+
+    const d = state.data;
+    const lampValue = data.lamp ? SolarDataAPI.parseLampValue(data.lamp.value) : null;
+    const ready = data.light && data.light.value !== null && data.light.value !== undefined
+      && data.angleX && data.angleX.value !== null && data.angleX.value !== undefined
+      && data.angleY && data.angleY.value !== null && data.angleY.value !== undefined
+      && lampValue !== null;
+
+    if (ready) {
+      d.light = Number(data.light.value);
+      d.angleX = Number(data.angleX.value);
+      d.angleY = Number(data.angleY.value);
+      d.lamp = lampValue;
       cloudConnected = true;
-    } catch (e) { /* 保留上一次数值 */ }
+      state.online = true;
+    } else {
+      setCloudOffline();
+    }
+  }
+
+  function clearCloudData() {
+    Object.keys(state.data).forEach(key => { state.data[key] = null; });
+    state.recent.length = 0;
+  }
+
+  function setCloudOffline() {
+    cloudConnected = false;
+    state.online = false;
+    clearCloudData();
+    state.tickCallbacks.forEach(cb => cb(state.data, state.recent));
+    updateStatusUI();
   }
 
   // ---------- 采样主循环 ----------
   function tick() {
-    refreshOnline();
-    if (state.online) {
-      const prev = { ...state.data };
-      nextData();
-      evaluateAlerts(prev);
+    if (!cloudConnected) {
+      renderDataCards();
+      return;
     }
+
+    const prev = { ...state.data };
+    nextData();
+    evaluateAlerts(prev);
     state.recent.push({ time: nowStr(), ...state.data });
     if (state.recent.length > 30) state.recent.shift();
 
@@ -238,27 +255,31 @@ const PV = (() => {
   // ---------- 数据卡片自动渲染 ----------
   function renderDataCards() {
     const d = state.data;
+    const fmt = (v, digits) => v === null || v === undefined ? '--' : Number(v).toFixed(digits);
     const map = {
-      light:      { value: d.light.toFixed(0),  unit: 'W/m²' },
-      temp:       { value: d.temp.toFixed(1),    unit: '℃'   },
-      humidity:   { value: d.humidity.toFixed(0),unit: '%'    },
-      windSpeed:  { value: d.windSpeed.toFixed(1),unit: 'm/s' },
-      windDir:    { value: compassDir(d.windDir), unit: ''    },
-      voltage:    { value: d.voltage.toFixed(1),   unit: 'V'    },
-      current:    { value: d.current.toFixed(1), unit: 'A'    },
-      power:      { value: d.power.toFixed(1),   unit: 'W'    },
-      energy:     { value: d.energy.toFixed(2),  unit: 'kWh'  },
-      panelTemp:  { value: d.panelTemp.toFixed(1),unit: '℃'   },
-      angleX:     { value: d.angleX.toFixed(0),  unit: '°'    },
-      angleY:     { value: d.angleY.toFixed(0),  unit: '°'    },
-      lamp:       { value: d.lamp ? '开启' : '关闭', unit: '' }
+      light:      { value: fmt(d.light, 0),     unit: 'W/m²' },
+      temp:       { value: fmt(d.temp, 1),       unit: '℃'   },
+      humidity:   { value: fmt(d.humidity, 0),  unit: '%'    },
+      windSpeed:  { value: fmt(d.windSpeed, 1),  unit: 'm/s' },
+      windDir:    { value: d.windDir === null || d.windDir === undefined ? '--' : compassDir(d.windDir), unit: '' },
+      voltage:    { value: fmt(d.voltage, 1),   unit: 'V'    },
+      current:    { value: fmt(d.current, 1),    unit: 'A'    },
+      power:      { value: fmt(d.power, 1),      unit: 'W'    },
+      energy:     { value: fmt(d.energy, 2),     unit: 'kWh'  },
+      panelTemp:  { value: fmt(d.panelTemp, 1),  unit: '℃'   },
+      angleX:     { value: fmt(d.angleX, 0),      unit: '°'    },
+      angleY:     { value: fmt(d.angleY, 0),      unit: '°'    },
+      lamp:       { value: d.lamp === null || d.lamp === undefined ? '--' : (d.lamp ? '开启' : '关闭'), unit: '' }
     };
 
     Object.keys(map).forEach(key => {
       const card = document.querySelector(`[data-metric="${key}"]`);
       if (!card) return;
       const v = card.querySelector('.card-value');
-      if (v) v.innerHTML = `${map[key].value}<span class="unit">${map[key].unit}</span>`;
+      if (!v) return;
+      v.innerHTML = map[key].value === '--'
+        ? '--'
+        : `${map[key].value}<span class="unit">${map[key].unit}</span>`;
 
       // 告警态样式
       const level = state.alertLevel[key] || 'ok';

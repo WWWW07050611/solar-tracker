@@ -359,7 +359,7 @@
     panels.push({
       id: `PV-${String(i + 1).padStart(4, '0')}`,
       row, col, x, z, yBase,
-      online: Math.random() > 0.02,
+      online: true,
       factor: 0.9 + Math.random() * 0.2,
       // 每块板的机械零位误差、轻微周期扰动和响应速度均不同。
       trackYaw: 0,

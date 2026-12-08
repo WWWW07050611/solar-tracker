@@ -43,7 +43,12 @@
                 <div class="ring-value"><span id="dashLight">--</span><span class="unit">W/m²</span></div>
             </div>
         </section>
-
+        <section class="dash-card">
+            <span class="label">灯光开关</span>
+            <div class="big"><span id="dashLamp">--</span></div>
+            <button class="btn lamp-toggle" id="dashLampBtn" style="width:100%;" disabled>获取状态中…</button>
+            <span class="label" style="color:#8FA8B5;">补光灯实时状态 · 点击按钮远程开关</span>
+        </section>
 
         <section class="dash-card">
             <span class="label">风速</span>
@@ -69,31 +74,35 @@
             <div class="gauge-bar" style="width:100%;"><i id="barHumidity" style="background:#0284C7;"></i></div>
         </section>
 
-        <section class="dash-card">
-            <span class="label">灯光开关</span>
-            <div class="big"><span id="dashLamp">--</span></div>
-            <button class="btn lamp-toggle" id="dashLampBtn" style="width:100%;" disabled>获取状态中…</button>
-            <span class="label" style="color:#8FA8B5;">补光灯实时状态 · 点击按钮远程开关</span>
-        </section>
     </div>
 
 <script>
 /* ========== 模拟数据（仅无对应云平台接口的指标） ========== */
 const mockData = {
-    power: 2.7,
-    voltage: 4.5,
-    current: 0.6,
-    totalEnergy: 12.86,
-    windSpeed: 1.5,
-    panelTemp: 15,
-    envTemp: 10,
-    envHumidity: 55
+    power: null,
+    voltage: null,
+    current: null,
+    totalEnergy: null,
+    windSpeed: null,
+    panelTemp: null,
+    envTemp: null,
+    envHumidity: null
 };
+let cloudReady = false;
 
 function refreshMockData() {
+    if (!cloudReady) {
+        Object.assign(mockData, {
+            power: null, voltage: null, current: null, totalEnergy: null,
+            windSpeed: null, panelTemp: null, envTemp: null, envHumidity: null
+        });
+        renderMockData();
+        return;
+    }
     mockData.voltage = 3 + Math.random() * 3;
     mockData.current = 0.2 + Math.random() * 0.8;
     mockData.power = mockData.voltage * mockData.current;
+    if (mockData.totalEnergy === null) mockData.totalEnergy = 0;
     mockData.totalEnergy += mockData.power / 1000 * (1 / 3600);
     mockData.windSpeed = Math.random() * 3;
     mockData.panelTemp = 10 + Math.random() * 10;
@@ -103,6 +112,21 @@ function refreshMockData() {
 }
 
 function renderMockData() {
+    if (mockData.power === null) {
+        setText('dashPower', '--');
+        setText('dashVoltAmp', '电压 -- V · 电流 -- A');
+        setText('dashEnergy', '--');
+        setText('dashWind', '--');
+        setText('dashPanelTemp', '--');
+        setText('dashTemp', '--');
+        setText('dashHumidity', '--');
+        setBarWidth('barWind', 0);
+        setBarWidth('barPanelTemp', 0);
+        setBarWidth('barTemp', 0);
+        setBarWidth('barHumidity', 0);
+        return;
+    }
+
     setText('dashPower', mockData.power.toFixed(1));
     setText('dashVoltAmp', `电压 ${mockData.voltage.toFixed(1)} V · 电流 ${mockData.current.toFixed(1)} A`);
     setText('dashEnergy', mockData.totalEnergy.toFixed(2));
@@ -163,11 +187,16 @@ async function refreshRealData() {
     } catch (e) {
         data = null;
     }
-    if (!data) return;
+    if (!data) {
+        cloudReady = false;
+        renderMockData();
+        return;
+    }
 
     // 连接状态：四通道全部成功才算在线
     const allSuccess = ['angleX', 'angleY', 'light', 'lamp']
-        .every(k => data[k] && data[k].Status === 0);
+        .every(k => data[k] && data[k].Status === 0 && data[k].value !== null && data[k].value !== undefined);
+    cloudReady = allSuccess;
 
     const statusEl = document.getElementById('connStatus');
     if (statusEl) {
@@ -196,6 +225,7 @@ async function refreshRealData() {
       cloudLamp = null;
     }
     renderLampUI();
+    renderMockData();
 }
 
 // 灯光远程开关
