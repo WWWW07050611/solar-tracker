@@ -1,6 +1,6 @@
 /* ============================================================
    光伏监测系统 · 公共逻辑
-   - 模拟数据引擎（2 秒刷新，随机游走）
+   - 模拟数据引擎（1 秒刷新，随机游走）
    - 两级告警（黄色警告 / 红色严重）+ 弹窗 + 日志
    - 登录态（管理员 root/root123，游客只读）
    - 设备在线 / 离线标识
@@ -8,16 +8,15 @@
 
 const PV = (() => {
   // ---------- 常量 ----------
-  const REFRESH_MS = 2000;
+  const REFRESH_MS = 1000;
   const MAX_LOGS = 60;
 
-  // 阈值配置：invert = true 表示数值越低越危险（如电池电量）
+  // 阈值配置：invert = true 表示数值越低越危险
   const THRESHOLDS = {
     panelTemp:  { label: '板体温度', unit: '℃',   yellow: 55, red: 70,  invert: false },
     temp:       { label: '环境温度', unit: '℃',   yellow: 38, red: 45,  invert: false },
     humidity:   { label: '环境湿度', unit: '%',    yellow: 85, red: 95,  invert: false },
-    windSpeed:  { label: '风速',     unit: 'm/s', yellow: 8,  red: 12,  invert: false },
-    battery:    { label: '电池电量', unit: '%',    yellow: 30, red: 15,  invert: true  }
+    windSpeed:  { label: '风速',     unit: 'm/s', yellow: 8,  red: 12,  invert: false }
   };
 
   const COMPASS = ['北', '东北', '东', '东南', '南', '西南', '西', '西北'];
@@ -27,17 +26,16 @@ const PV = (() => {
     role: localStorage.getItem('pv_role') || null, // 'admin' | 'guest'
     online: true,
     data: {
-      light: 680,        // 光照强度 W/m²
-      temp: 26.5,        // 环境温度 ℃
-      humidity: 58,      // 环境湿度 %
-      windSpeed: 3.2,    // 风速 m/s
+      light: 180,        // 光照强度 W/m²
+      temp: 10.0,        // 环境温度 ℃
+      humidity: 55,      // 环境湿度 %
+      windSpeed: 1.5,    // 风速 m/s
       windDir: 135,      // 风向 °
-      voltage: 36.8,     // 光伏电压 V
-      current: 4.2,      // 光伏电流 A
-      power: 154.6,      // 实时功率 W
+      voltage: 4.5,      // 光伏电压 V
+      current: 0.6,      // 光伏电流 A
+      power: 2.7,        // 实时功率 W
       energy: 12.86,     // 累计发电量 kWh
-      battery: 76,       // 电池电量 %
-      panelTemp: 34.2,   // 板体温度 ℃
+      panelTemp: 15.0,   // 板体温度 ℃
       angleX: 30,        // 俯仰角（X 轴）°
       angleY: 0,         // 方位角（Y 轴）°
       lamp: false        // 灯光开关
@@ -164,19 +162,16 @@ const PV = (() => {
   function nextData() {
     const d = state.data;
     // 光照强度以云平台为准：已接入云端后不再随机游走，避免覆盖真实值
-    if (!cloudConnected) d.light = walk(d.light, 0, 1000, 60);
-    d.temp = walk(d.temp, 16, 42, 0.8);
-    d.humidity = walk(d.humidity, 28, 96, 2.5);
-    d.windSpeed = walk(d.windSpeed, 0, 14, 0.7);
+    if (!cloudConnected) d.light = walk(d.light, 0, 300, 60);
+    d.temp = walk(d.temp, 5, 15, 0.8);
+    d.humidity = walk(d.humidity, 30, 75, 2.5);
+    d.windSpeed = walk(d.windSpeed, 0, 3, 0.7);
     d.windDir = (d.windDir + rand(-18, 18) + 360) % 360;
-    d.voltage = walk(d.voltage, 28, 42, 0.6);
-    d.current = walk(d.current, 0, 6, 0.3);
+    d.voltage = walk(d.voltage, 3, 6, 0.6);
+    d.current = walk(d.current, 0.2, 1, 0.3);
     d.power = d.voltage * d.current;
-    d.panelTemp = walk(d.panelTemp, 20, 68, 1.0);
+    d.panelTemp = walk(d.panelTemp, 10, 20, 1.0);
 
-    // 发电强时电池缓慢充电，发电弱时缓慢掉电
-    const charge = d.power > 120 ? 0.15 : -0.1;
-    d.battery = clamp(d.battery + charge, 10, 100);
     d.energy += d.power / 1000 * (REFRESH_MS / 3600000);
   }
 
@@ -253,7 +248,6 @@ const PV = (() => {
       current:    { value: d.current.toFixed(1), unit: 'A'    },
       power:      { value: d.power.toFixed(1),   unit: 'W'    },
       energy:     { value: d.energy.toFixed(2),  unit: 'kWh'  },
-      battery:    { value: d.battery.toFixed(0), unit: '%'    },
       panelTemp:  { value: d.panelTemp.toFixed(1),unit: '℃'   },
       angleX:     { value: d.angleX.toFixed(0),  unit: '°'    },
       angleY:     { value: d.angleY.toFixed(0),  unit: '°'    },

@@ -359,7 +359,7 @@
     panels.push({
       id: `PV-${String(i + 1).padStart(4, '0')}`,
       row, col, x, z, yBase,
-      online: Math.random() > 0.05,
+      online: Math.random() > 0.02,
       factor: 0.9 + Math.random() * 0.2,
       // 每块板的机械零位误差、轻微周期扰动和响应速度均不同。
       trackYaw: 0,
@@ -644,7 +644,7 @@
 
   function repaintAll() { panels.forEach((_, i) => paintPanel(i)); }
 
-  // ---------- 数据采样（2 秒） ----------
+  // ---------- 数据采样（1 秒） ----------
   function tickData() {
     const w = WEATHER[currentWeather];
     env.light = walk(env.light, w.light[0], w.light[1], 30);
@@ -681,7 +681,7 @@
       totalPower += p.power;
     });
 
-    totalEnergy += (totalPower / 1000) * (2 / 3600);
+    totalEnergy += (totalPower / 1000) * (1 / 3600);
 
     const farmLevel = redCount > 0 ? 'red' : yellowCount > 0 ? 'yellow' : 'ok';
     if (farmLevel !== farmAlertState) {

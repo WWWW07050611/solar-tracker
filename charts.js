@@ -1,6 +1,6 @@
 /* ============================================================
    光伏监测系统 · 图表（Chart.js）
-   - 首页：温湿度折线、实时功率柱状、电池电量柱状
+   - 首页：温湿度折线、实时功率柱状
    - 历史页：小时 / 天 / 周三档切换
    ============================================================ */
 
@@ -123,18 +123,11 @@ const PVCharts = (() => {
       instances.powerBar.data.datasets[0].data = recent.map(r => Number(r.power.toFixed(1)));
       instances.powerBar.update('none');
     }
-
-    if (instances.batteryBar) {
-      instances.batteryBar.data.labels = labels;
-      instances.batteryBar.data.datasets[0].data = recent.map(r => Number(r.battery.toFixed(0)));
-      instances.batteryBar.update('none');
-    }
   }
 
   function initHome() {
     initClimateLine();
     initBarChart('powerBar', '实时功率 W', COLOR.primary, 'W');
-    initBarChart('batteryBar', '电池电量 %', COLOR.blue, '%');
     PV.onTick((_data, recent) => updateHome(recent));
   }
 
@@ -149,7 +142,7 @@ const PVCharts = (() => {
     const conf = RANGE_CONF[range];
     const rand = seededRandom(conf.seed);
     const labels = [];
-    const temp = [], humidity = [], power = [], energy = [], battery = [];
+    const temp = [], humidity = [], power = [], energy = [];
 
     for (let i = 0; i < conf.points; i++) {
       if (range === 'hour') labels.push(`${String(i).padStart(2, '0')}:00`);
@@ -160,9 +153,8 @@ const PVCharts = (() => {
       humidity.push(Math.round(45 + rand() * 35));
       power.push(Math.round(80 + rand() * 180));
       energy.push(Number((4 + rand() * 9).toFixed(2)));
-      battery.push(Math.round(55 + rand() * 40));
     }
-    return { labels, temp, humidity, power, energy, battery };
+    return { labels, temp, humidity, power, energy };
   }
 
   function initHistory(range) {
@@ -193,8 +185,7 @@ const PVCharts = (() => {
       data: {
         labels: s.labels,
         datasets: [
-          { label: '发电量 kWh', data: s.energy, backgroundColor: COLOR.primary, borderRadius: 5, maxBarThickness: 20 },
-          { label: '电池电量 %', data: s.battery, backgroundColor: COLOR.blue, borderRadius: 5, maxBarThickness: 20 }
+          { label: '发电量 kWh', data: s.energy, backgroundColor: COLOR.primary, borderRadius: 5, maxBarThickness: 20 }
         ]
       },
       options: baseOptions({

@@ -13,7 +13,7 @@
     <div class="dash-top">
         <div>
             <h1>光伏监测仪表盘</h1>
-            <p class="sub">全屏监控视图 · 云平台数据每 5 秒刷新，其余指标为模拟数据</p>
+            <p class="sub">全屏监控视图 · 云平台数据每 5 秒刷新</p>
         </div>
         <div style="display:flex; align-items:center; gap:20px;">
             <span class="dash-status online" id="connStatus">
@@ -37,20 +37,13 @@
             <div class="big"><span id="dashEnergy">--</span><span class="unit">kWh</span></div>
             <span class="label" style="color:#8FA8B5;">本次运行累计</span>
         </section>
-
-        <section class="dash-card">
-            <span class="label">电池电量</span>
-            <div class="ring" id="ringBattery">
-                <div class="ring-value"><span id="dashBattery">--</span><span class="unit">%</span></div>
-            </div>
-        </section>
-
         <section class="dash-card">
             <span class="label">光照强度</span>
             <div class="ring" id="ringLight">
                 <div class="ring-value"><span id="dashLight">--</span><span class="unit">W/m²</span></div>
             </div>
         </section>
+
 
         <section class="dash-card">
             <span class="label">风速</span>
@@ -87,27 +80,25 @@
 <script>
 /* ========== 模拟数据（仅无对应云平台接口的指标） ========== */
 const mockData = {
-    power: 150,
-    voltage: 36,
-    current: 4.2,
+    power: 2.7,
+    voltage: 4.5,
+    current: 0.6,
     totalEnergy: 12.86,
-    battery: 77,
-    windSpeed: 3.5,
-    panelTemp: 33,
-    envTemp: 26,
-    envHumidity: 58
+    windSpeed: 1.5,
+    panelTemp: 15,
+    envTemp: 10,
+    envHumidity: 55
 };
 
 function refreshMockData() {
-    mockData.power = 120 + Math.random() * 60;
-    mockData.voltage = 34 + Math.random() * 4;
-    mockData.current = 3.2 + Math.random() * 1.8;
-    mockData.totalEnergy += mockData.power / 1000 * (2 / 3600);
-    mockData.battery = Math.min(100, 75 + Math.random() * 8);
-    mockData.windSpeed = 1.5 + Math.random() * 5;
-    mockData.panelTemp = 30 + Math.random() * 8;
-    mockData.envTemp = 24 + Math.random() * 4;
-    mockData.envHumidity = 50 + Math.random() * 18;
+    mockData.voltage = 3 + Math.random() * 3;
+    mockData.current = 0.2 + Math.random() * 0.8;
+    mockData.power = mockData.voltage * mockData.current;
+    mockData.totalEnergy += mockData.power / 1000 * (1 / 3600);
+    mockData.windSpeed = Math.random() * 3;
+    mockData.panelTemp = 10 + Math.random() * 10;
+    mockData.envTemp = 5 + Math.random() * 10;
+    mockData.envHumidity = 30 + Math.random() * 45;
     renderMockData();
 }
 
@@ -115,18 +106,15 @@ function renderMockData() {
     setText('dashPower', mockData.power.toFixed(1));
     setText('dashVoltAmp', `电压 ${mockData.voltage.toFixed(1)} V · 电流 ${mockData.current.toFixed(1)} A`);
     setText('dashEnergy', mockData.totalEnergy.toFixed(2));
-    setText('dashBattery', Math.round(mockData.battery));
     setText('dashWind', mockData.windSpeed.toFixed(1));
     setText('dashPanelTemp', mockData.panelTemp.toFixed(1));
     setText('dashTemp', mockData.envTemp.toFixed(1));
     setText('dashHumidity', Math.round(mockData.envHumidity));
 
-    setBarWidth('barWind', mockData.windSpeed / 15 * 100);
-    setBarWidth('barPanelTemp', mockData.panelTemp / 60 * 100);
-    setBarWidth('barTemp', mockData.envTemp / 50 * 100);
-    setBarWidth('barHumidity', mockData.envHumidity);
-
-    updateRing('ringBattery', mockData.battery, '#16A34A');
+    setBarWidth('barWind', mockData.windSpeed / 3 * 100);
+    setBarWidth('barPanelTemp', mockData.panelTemp / 20 * 100);
+    setBarWidth('barTemp', mockData.envTemp / 15 * 100);
+    setBarWidth('barHumidity', (mockData.envHumidity - 30) / 45 * 100);
 }
 
 function setText(id, text) {
@@ -231,7 +219,7 @@ lampBtn.addEventListener('click', async () => {
 /* ========== 页面初始化 ========== */
 document.addEventListener('DOMContentLoaded', () => {
     refreshMockData();
-    setInterval(refreshMockData, 2000);
+    setInterval(refreshMockData, 1000);
 
     refreshRealData();
     setInterval(refreshRealData, 1000);

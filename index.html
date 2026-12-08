@@ -131,15 +131,6 @@
         <div class="card-sub">本次运行累计</div>
       </section>
 
-      <section class="card" data-metric="battery">
-        <div class="card-title">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2"><rect x="2" y="8" width="18" height="8" rx="2"/><path d="M22 11v2M6 10v4M10 10v4"/></svg>
-          电池电量
-        </div>
-        <div class="card-value">--</div>
-        <div class="card-sub">储能电池剩余</div>
-      </section>
-
       <section class="card" data-metric="panelTemp">
         <div class="card-title">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>
@@ -159,11 +150,7 @@
       <div style="display:grid; gap:16px; align-content:start;">
         <section class="section">
           <div class="section-head"><h2>实时功率（柱状）</h2></div>
-          <div class="chart-box"><canvas id="powerBar"></canvas></div>
-        </section>
-        <section class="section">
-          <div class="section-head"><h2>电池电量（柱状）</h2></div>
-          <div class="chart-box"><canvas id="batteryBar"></canvas></div>
+          <div class="chart-box tall"><canvas id="powerBar"></canvas></div>
         </section>
       </div>
     </div>
