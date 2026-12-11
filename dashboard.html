@@ -90,6 +90,12 @@ const mockData = {
 };
 let cloudReady = false;
 
+function walkValue(current, min, max, step, hold = 0) {
+    if (current === null || current === undefined || Number.isNaN(current)) return min + Math.random() * (max - min);
+    if (Math.random() < hold) return current;
+    return Math.min(max, Math.max(min, current + (Math.random() * 2 - 1) * step));
+}
+
 function refreshMockData() {
     if (!cloudReady) {
         Object.assign(mockData, {
@@ -104,10 +110,10 @@ function refreshMockData() {
     mockData.power = mockData.voltage * mockData.current;
     if (mockData.totalEnergy === null) mockData.totalEnergy = 0;
     mockData.totalEnergy += mockData.power / 1000 * (1 / 3600);
-    mockData.windSpeed = Math.random() * 3;
-    mockData.panelTemp = 10 + Math.random() * 10;
-    mockData.envTemp = 5 + Math.random() * 10;
-    mockData.envHumidity = 30 + Math.random() * 45;
+    mockData.windSpeed = walkValue(mockData.windSpeed, 0, 2, 0.25, 0.75);
+    mockData.panelTemp = walkValue(mockData.panelTemp, 10, 16, 0.4, 0.75);
+    mockData.envTemp = walkValue(mockData.envTemp, 5, 12, 0.3, 0.75);
+    mockData.envHumidity = walkValue(mockData.envHumidity, 30, 75, 1.0, 0.75);
     renderMockData();
 }
 
@@ -135,9 +141,9 @@ function renderMockData() {
     setText('dashTemp', mockData.envTemp.toFixed(1));
     setText('dashHumidity', Math.round(mockData.envHumidity));
 
-    setBarWidth('barWind', mockData.windSpeed / 3 * 100);
-    setBarWidth('barPanelTemp', mockData.panelTemp / 20 * 100);
-    setBarWidth('barTemp', mockData.envTemp / 15 * 100);
+    setBarWidth('barWind', mockData.windSpeed / 2 * 100);
+    setBarWidth('barPanelTemp', mockData.panelTemp / 16 * 100);
+    setBarWidth('barTemp', mockData.envTemp / 12 * 100);
     setBarWidth('barHumidity', (mockData.envHumidity - 30) / 45 * 100);
 }
 

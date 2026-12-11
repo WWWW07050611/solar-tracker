@@ -234,7 +234,7 @@ window.solarAPI = new SolarDataAPI();
 
 // ---------- 兼容 common.js 的 PV.API 调用层 ----------
 // common.js refreshCloud() 通过 PV.API.readAll() 拉取云端四通道覆盖 state.data
-if (window.PV) {
+if (typeof PV !== 'undefined') {
   PV.API = {
     async readAll() {
       const d = await window.solarAPI.getAllSensorData();

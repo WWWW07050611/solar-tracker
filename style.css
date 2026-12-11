@@ -79,9 +79,9 @@ a { text-decoration: none; color: inherit; }
 .topnav {
   display: flex;
   align-items: center;
-  gap: 28px;
-  height: 60px;
-  padding: 0 28px;
+  gap: 32px;
+  height: 76px;
+  padding: 0 34px;
   background: rgba(10, 24, 34, 0.82);
   border-bottom: 1px solid var(--line);
   backdrop-filter: blur(12px);
@@ -93,21 +93,22 @@ a { text-decoration: none; color: inherit; }
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-weight: 700;
-  font-size: 16px;
-  letter-spacing: 1px;
+  gap: 13px;
+  font-weight: 800;
+  font-size: 23px;
+  letter-spacing: 1.2px;
+  text-shadow: 0 0 18px rgba(34, 211, 238, 0.28);
 }
 
-.brand svg { flex: none; filter: drop-shadow(0 0 6px var(--glow)); }
+.brand svg { flex: none; width: 34px; height: 34px; filter: drop-shadow(0 0 6px var(--glow)); }
 
-.nav-links { display: flex; align-items: center; gap: 4px; flex: 1; }
+.nav-links { display: flex; align-items: center; gap: 6px; flex: 1; }
 
 .nav-links a {
-  padding: 8px 14px;
-  border-radius: 8px;
+  padding: 10px 17px;
+  border-radius: 9px;
   color: var(--text-2);
-  font-size: 14px;
+  font-size: 15px;
   transition: background 0.15s, color 0.15s, box-shadow 0.15s;
 }
 
@@ -122,7 +123,7 @@ a { text-decoration: none; color: inherit; }
 .nav-right { display: flex; align-items: center; gap: 16px; }
 
 /* 在线 / 离线标识 */
-.device-status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
+.device-status { display: flex; align-items: center; gap: 9px; font-size: 14px; color: var(--text-2); }
 
 .status-dot {
   width: 9px; height: 9px; border-radius: 50%;
@@ -564,6 +565,130 @@ a { text-decoration: none; color: inherit; }
 ::-webkit-scrollbar-thumb:hover { background: rgba(34, 211, 238, 0.45); }
 ::-webkit-scrollbar-track { background: transparent; }
 
+/* ---------- 总览页动态视觉 ---------- */
+.overview-hero {
+  display: grid;
+  grid-template-columns: 1.25fr 0.75fr;
+  gap: 22px;
+  align-items: center;
+  margin: 4px 0 18px;
+  padding: 26px 28px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background:
+    radial-gradient(520px 220px at 10% 0%, rgba(34, 211, 238, 0.12), transparent 60%),
+    linear-gradient(135deg, rgba(17, 32, 44, 0.78), rgba(10, 24, 34, 0.58));
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  position: relative;
+}
+
+.overview-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(120, 200, 220, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(120, 200, 220, 0.05) 1px, transparent 1px);
+  background-size: 34px 34px;
+  pointer-events: none;
+}
+
+.hero-copy { position: relative; z-index: 1; }
+.hero-copy h2 { font-size: 24px; letter-spacing: 0.6px; margin-bottom: 10px; }
+.hero-copy p { color: var(--text-2); font-size: 14px; max-width: 620px; }
+
+.hero-chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.hero-chip {
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  border: 1px solid rgba(34, 211, 238, 0.28);
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.hero-panel {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 190px;
+  border-radius: 16px;
+  background: radial-gradient(circle at 50% 40%, rgba(34, 211, 238, 0.1), transparent 65%);
+}
+
+.hero-panel svg { width: 100%; max-width: 340px; filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.35)); }
+
+.sun-rays { transform-origin: 252px 52px; animation: ray-spin 16s linear infinite; }
+.sun-core { animation: sun-pulse 2.8s ease-in-out infinite; }
+.panel-sway { transform-origin: 134px 126px; animation: panel-sway 5.2s ease-in-out infinite; }
+.panel-pulse { animation: pulse-ring 1.8s ease-out infinite; }
+.beam-a, .beam-b { animation: beam-flow 2.4s linear infinite; }
+.beam-b { animation-delay: 0.7s; }
+
+.feature-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.feature-card {
+  display: flex;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+.feature-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-lg), 0 0 18px rgba(34, 211, 238, 0.1);
+}
+
+.feature-icon {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 22px;
+}
+
+.feature-card h3 { font-size: 15px; margin-bottom: 6px; }
+.feature-card p { color: var(--text-2); font-size: 13px; line-height: 1.6; }
+
+@keyframes ray-spin { to { transform: rotate(360deg); } }
+@keyframes sun-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.9; }
+  50% { transform: scale(1.12); opacity: 1; }
+}
+@keyframes panel-sway {
+  0%, 100% { transform: rotate(-2deg); }
+  50% { transform: rotate(2.2deg); }
+}
+@keyframes pulse-ring {
+  0% { transform: scale(0.8); opacity: 0.9; }
+  70% { transform: scale(1.8); opacity: 0; }
+  100% { transform: scale(1.8); opacity: 0; }
+}
+@keyframes beam-flow {
+  0% { stroke-dashoffset: 0; opacity: 0.25; }
+  50% { opacity: 0.55; }
+  100% { stroke-dashoffset: -30; opacity: 0.25; }
+}
+
 /* ---------- 响应式 ---------- */
 @media (max-width: 1100px) {
   .grid { grid-template-columns: repeat(2, 1fr); }
@@ -571,12 +696,16 @@ a { text-decoration: none; color: inherit; }
   .row-2 { grid-template-columns: 1fr; }
   .model-layout { grid-template-columns: 1fr; }
   .model-stage { height: 420px; }
+  .overview-hero { grid-template-columns: 1fr; }
+  .feature-grid { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 640px) {
   .grid { grid-template-columns: 1fr; }
   .dash-grid { grid-template-columns: 1fr; }
-  .topnav { padding: 0 16px; gap: 12px; }
+  .topnav { padding: 0 16px; gap: 12px; height: 64px; }
+  .brand { font-size: 18px; }
+  .brand svg { width: 28px; height: 28px; }
   .nav-links { overflow-x: auto; }
 }
 

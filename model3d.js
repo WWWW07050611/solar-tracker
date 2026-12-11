@@ -175,12 +175,30 @@
         } catch (e) {
             return;
         }
-        if (!data) return;
+        if (!data) {
+            document.querySelectorAll('.device-status, .dash-status').forEach(el => {
+                el.classList.toggle('online', false);
+                el.classList.toggle('offline', true);
+                const text = el.querySelector('.status-text');
+                if (text) text.textContent = '设备离线';
+            });
+            return;
+        }
 
         const now = Date.now();
         const clampNum = (v, min, max) => Math.min(max, Math.max(min, v));
 
-        // Y 轴：云端数值卡片始终显示上报值；锁定期间/拖动中不回写滑块
+        const online = ['angleX', 'angleY', 'light', 'lamp'].some(k =>
+        data[k] && data[k].Status === 0 && data[k].value !== null && data[k].value !== undefined
+    );
+    document.querySelectorAll('.device-status, .dash-status').forEach(el => {
+        el.classList.toggle('online', online);
+        el.classList.toggle('offline', !online);
+        const text = el.querySelector('.status-text');
+        if (text) text.textContent = online ? '设备在线' : '设备离线';
+    });
+
+    // Y 轴：云端数值卡片始终显示上报值；锁定期间/拖动中不回写滑块
         if (data.angleY && data.angleY.Status === 0 && data.angleY.value !== null && data.angleY.value !== undefined) {
             const v = Number(data.angleY.value);
             if (!Number.isNaN(v)) {

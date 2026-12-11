@@ -156,21 +156,22 @@ const PV = (() => {
   }
 
   // ---------- 模拟数据生成 ----------
-  function walk(current, min, max, step) {
+  function walk(current, min, max, step, hold = 0) {
     if (current === null || current === undefined || Number.isNaN(current)) return rand(min, max);
+    if (Math.random() < hold) return current;
     return clamp(current + rand(-step, step), min, max);
   }
 
   function nextData() {
     const d = state.data;
-    d.temp = walk(d.temp, 5, 15, 0.8);
-    d.humidity = walk(d.humidity, 30, 75, 2.5);
-    d.windSpeed = walk(d.windSpeed, 0, 3, 0.7);
+    d.temp = walk(d.temp, 5, 12, 0.3, 0.75);
+    d.humidity = walk(d.humidity, 30, 75, 1.0, 0.75);
+    d.windSpeed = walk(d.windSpeed, 0, 2, 0.25, 0.75);
     d.windDir = d.windDir === null ? 135 : (d.windDir + rand(-18, 18) + 360) % 360;
     d.voltage = walk(d.voltage, 3, 6, 0.6);
     d.current = walk(d.current, 0.2, 1, 0.3);
     d.power = d.voltage * d.current;
-    d.panelTemp = walk(d.panelTemp, 10, 20, 1.0);
+    d.panelTemp = walk(d.panelTemp, 10, 16, 0.4, 0.75);
 
     if (d.energy === null) d.energy = 0;
     d.energy += d.power / 1000 * (REFRESH_MS / 3600000);
@@ -210,6 +211,7 @@ const PV = (() => {
       d.lamp = lampValue;
       cloudConnected = true;
       state.online = true;
+      updateStatusUI();
     } else {
       setCloudOffline();
     }
